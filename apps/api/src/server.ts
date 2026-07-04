@@ -546,6 +546,42 @@ export async function buildServer() {
     });
   });
 
+  app.get("/api/messages/search", async (request) => {
+    const query = request.query as {
+      q?: string;
+      query?: string;
+      leadId?: string;
+      personId?: string;
+      companyId?: string;
+      taskId?: string;
+      xrmRecordId?: string;
+      channel?: string;
+      direction?: string;
+      threadId?: string;
+      threadType?: "one_to_one" | "group";
+      run?: string;
+      since?: string;
+      until?: string;
+      limit?: string;
+    };
+    return services.searchMessages({
+      query: query.q ?? query.query,
+      leadId: query.leadId,
+      personId: query.personId,
+      companyId: query.companyId,
+      taskId: query.taskId,
+      xrmRecordId: query.xrmRecordId,
+      channel: query.channel,
+      direction: query.direction,
+      threadId: query.threadId,
+      threadType: query.threadType,
+      run: query.run,
+      since: query.since,
+      until: query.until,
+      limit: query.limit ? Number(query.limit) : undefined
+    });
+  });
+
   app.post("/api/events", async (request, reply) => {
     const created = await services.logActivity(request.body);
     return reply.status(201).send(created);

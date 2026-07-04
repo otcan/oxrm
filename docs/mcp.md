@@ -51,6 +51,7 @@ Example:
 - `crm.get_overdue_queue`
 - `crm.list_events`
 - `crm.search_events`
+- `crm.search_messages`
 - `crm.get_event`
 - `crm.get_backup_health`
 - `xrm.list_object_types`

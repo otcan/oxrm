@@ -54,7 +54,8 @@ import {
   updateXrmObjectTypeSchema,
   upsertXrmSemanticFieldSchema,
   workspaceLayoutSchema,
-  upsertXrmRecordSchema
+  upsertXrmRecordSchema,
+  type ActivityType
 } from "@oxrm/shared";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -735,6 +736,19 @@ function serviceError(message: string, statusCode: number, code = message) {
   error.code = code;
   return error;
 }
+
+function parseOptionalDate(value: string | undefined, field: string) {
+  if (!value) {
+    return undefined;
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    throw serviceError(`invalid_${field}`, 400, `invalid_${field}`);
+  }
+  return parsed;
+}
+
+const messageActivityTypes: ActivityType[] = ["message_sent", "message_received", "inmail_sent", "email_sent", "email_received"];
 
 function xrmFields(record: { fields?: unknown } | null | undefined): Record<string, unknown> {
   return jsonObject(record?.fields);
@@ -5037,6 +5051,62 @@ export function createCrmServices({ db, backupsRequired = false }: ServiceContex
       return db.query.activities.findFirst({
         where: eq(activities.id, id),
         with: { lead: true, person: true, company: true, task: true, assignment: true, xrmRecord: true }
+      });
+    },
+
+    async searchMessages(
+      input: {
+        query?: string | undefined;
+        leadId?: string | undefined;
+        personId?: string | undefined;
+        companyId?: string | undefined;
+        taskId?: string | undefined;
+        xrmRecordId?: string | undefined;
+        channel?: string | undefined;
+        direction?: string | undefined;
+        threadId?: string | undefined;
+        threadType?: "one_to_one" | "group" | undefined;
+        run?: string | undefined;
+        since?: string | undefined;
+        until?: string | undefined;
+        limit?: number | undefined;
+      } = {}
+    ) {
+      const textQuery = compactText(input.query);
+      const since = parseOptionalDate(input.since, "since");
+      const until = parseOptionalDate(input.until, "until");
+      const query = textQuery
+        ? or(
+            ilike(activities.subject, `%${textQuery}%`),
+            ilike(activities.body, `%${textQuery}%`),
+            ilike(activities.providerThreadId, `%${textQuery}%`),
+            ilike(activities.providerMessageId, `%${textQuery}%`),
+            ilike(activities.externalId, `%${textQuery}%`),
+            ilike(activities.externalUrl, `%${textQuery}%`)
+          )
+        : undefined;
+      const conditions = [
+        inArray(activities.type, messageActivityTypes),
+        input.leadId ? eq(activities.leadId, input.leadId) : undefined,
+        input.personId ? eq(activities.personId, input.personId) : undefined,
+        input.companyId ? eq(activities.companyId, input.companyId) : undefined,
+        input.taskId ? eq(activities.taskId, input.taskId) : undefined,
+        input.xrmRecordId ? eq(activities.xrmRecordId, input.xrmRecordId) : undefined,
+        input.channel ? eq(activities.channel, input.channel as typeof activities.$inferSelect.channel) : undefined,
+        input.direction ? eq(activities.direction, input.direction as typeof activities.$inferSelect.direction) : undefined,
+        input.threadId ? eq(activities.providerThreadId, input.threadId) : undefined,
+        input.threadType ? sql`${activities.metadata}->>'threadType' = ${input.threadType}` : undefined,
+        input.run ? sql`${activities.metadata}->>'run' = ${input.run}` : undefined,
+        since ? gte(activities.occurredAt, since) : undefined,
+        until ? lte(activities.occurredAt, until) : undefined,
+        query
+      ].filter((condition): condition is NonNullable<typeof condition> => condition !== undefined);
+
+      return db.query.activities.findMany({
+        where: and(...conditions),
+        with: { lead: true, person: true, company: true, task: true, assignment: true, xrmRecord: true },
+        orderBy: [desc(activities.occurredAt)],
+        limit: input.limit ?? 100
       });
     },
 

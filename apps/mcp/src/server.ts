@@ -1312,6 +1312,28 @@ export async function buildMcpHttpServer() {
     );
 
     server.tool(
+      "crm.search_messages",
+      "Search message activities by body, subject, thread ID, message ID, external ID, or URL.",
+      {
+        query: z.string().optional(),
+        leadId: z.string().uuid().optional(),
+        personId: z.string().uuid().optional(),
+        companyId: z.string().uuid().optional(),
+        taskId: z.string().uuid().optional(),
+        xrmRecordId: z.string().uuid().optional(),
+        channel: z.enum(["linkedin", "salesnav", "email", "scheduler", "manual"]).optional(),
+        direction: z.enum(["outbound", "inbound", "internal"]).optional(),
+        threadId: z.string().optional(),
+        threadType: z.enum(["one_to_one", "group"]).optional(),
+        run: z.string().optional(),
+        since: z.string().datetime().optional(),
+        until: z.string().datetime().optional(),
+        limit: z.number().int().min(1).max(500).optional()
+      },
+      async (input) => toContent(await tools.services.searchMessages(input))
+    );
+
+    server.tool(
       "crm.get_event",
       "Read one timeline event with linked lead, person, company, task, and assignment.",
       {
