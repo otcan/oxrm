@@ -99,6 +99,7 @@ drafts, approvals, outcomes, and follow-ups.
 ```bash
 ./oxrm init --template outreach
 ./oxrm cli mcp:call crm.search_leads --input '{"query":"founder"}'
+./oxrm cli message:search --query "relocation" --channel linkedin --thread-type one_to_one
 ./oxrm cli mcp:read crm://queue/today
 ```
 
@@ -180,6 +181,7 @@ MCP names remain stable for compatibility:
 ./oxrm tools
 ./oxrm cli mcp:read crm://queue/today
 ./oxrm cli mcp:call crm.search_leads --input '{"query":"founder"}'
+./oxrm cli mcp:call crm.search_messages --input '{"query":"relocation","channel":"linkedin","threadType":"one_to_one"}'
 ./oxrm cli mcp:call xrm.run_view --input '{"key":"job_search.applications"}'
 ```
 

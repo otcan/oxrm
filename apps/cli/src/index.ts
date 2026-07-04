@@ -123,6 +123,7 @@ async function main() {
             "person:list [--query QUERY]",
             "company:list [--query QUERY]",
             "activity:log --lead-id ID --type manual_note --channel manual --body TEXT",
+            "message:search --query QUERY [--channel linkedin] [--direction inbound] [--thread-id ID] [--thread-type one_to_one] [--since ISO] [--until ISO] [--limit 25]",
             "event:list [--lead-id ID] [--person-id ID] [--channel email]",
             "event:record --type email_received --channel email [--lead-id ID | --name NAME --email EMAIL] [--subject TEXT]",
             "outreach:record --name NAME --linkedin-url URL [--external-key KEY] [--flow-id ID]",
@@ -210,6 +211,36 @@ async function main() {
     case "company:list":
       print(await requestApi(ctx, `/api/companies${parsed.flags.get("query") ? `?q=${encodeURIComponent(String(parsed.flags.get("query")))}` : ""}`));
       break;
+
+    case "message:search": {
+      const params = new URLSearchParams();
+      const textQuery = parsed.flags.get("query") ?? parsed.positional[0];
+      if (textQuery) {
+        params.set("q", String(textQuery));
+      }
+      for (const [flag, query] of [
+        ["lead-id", "leadId"],
+        ["person-id", "personId"],
+        ["company-id", "companyId"],
+        ["task-id", "taskId"],
+        ["xrm-record-id", "xrmRecordId"],
+        ["channel", "channel"],
+        ["direction", "direction"],
+        ["thread-id", "threadId"],
+        ["thread-type", "threadType"],
+        ["run", "run"],
+        ["since", "since"],
+        ["until", "until"],
+        ["limit", "limit"]
+      ] as const) {
+        const value = parsed.flags.get(flag);
+        if (value) {
+          params.set(query, String(value));
+        }
+      }
+      print(await requestApi(ctx, `/api/messages/search${params.size > 0 ? `?${params.toString()}` : ""}`));
+      break;
+    }
 
     case "event:list": {
       const params = new URLSearchParams();
