@@ -1,7 +1,7 @@
 import { CommonModule } from "@angular/common";
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from "@angular/core";
 import { FormsModule } from "@angular/forms";
-import { JobSearchSetupInput, JobSearchSetupSourceInput, JobSearchSetupSummary, JobSearchSetupTodo, XrmRecord } from "./models";
+import { JobSearchSetupActionInput, JobSearchSetupInput, JobSearchSetupSourceInput, JobSearchSetupSummary, JobSearchSetupTodo, XrmRecord } from "./models";
 
 @Component({
   selector: "oc-job-search-setup-page",
@@ -199,6 +199,49 @@ import { JobSearchSetupInput, JobSearchSetupSourceInput, JobSearchSetupSummary, 
 
           <section class="setup-section">
             <div class="setup-section-title">
+              <h3>Actions</h3>
+            </div>
+            <div class="action-editor-list">
+              @for (action of form.actions; track action.actionKey; let index = $index) {
+                <article class="action-editor-row">
+                  <header>
+                    <div>
+                      <span>{{ action.actionKey }}</span>
+                      <strong>{{ action.title || action.actionKey }}</strong>
+                    </div>
+                    @if (action.customized) {
+                      <small>Customized</small>
+                    }
+                  </header>
+                  <label class="wide">
+                    Instructions
+                    <textarea [(ngModel)]="action.instructions" [name]="'action-instructions-' + index"></textarea>
+                  </label>
+                  <div class="setup-two-column">
+                    <label>
+                      Required context
+                      <textarea [ngModel]="listText(action.requiredContext)" (ngModelChange)="action.requiredContext = textList($event)" [name]="'action-context-' + index"></textarea>
+                    </label>
+                    <label>
+                      Output contract
+                      <textarea [ngModel]="listText(action.outputContract)" (ngModelChange)="action.outputContract = textList($event)" [name]="'action-output-' + index"></textarea>
+                    </label>
+                    <label>
+                      Writes to
+                      <textarea [ngModel]="listText(action.writesTo)" (ngModelChange)="action.writesTo = textList($event)" [name]="'action-writes-' + index"></textarea>
+                    </label>
+                    <label>
+                      Approval policy
+                      <textarea [(ngModel)]="action.approvalPolicy" [name]="'action-approval-' + index"></textarea>
+                    </label>
+                  </div>
+                </article>
+              }
+            </div>
+          </section>
+
+          <section class="setup-section">
+            <div class="setup-section-title">
               <h3>Automation boundaries</h3>
             </div>
             <div class="setup-two-column">
@@ -294,18 +337,18 @@ export class JobSearchSetupPageComponent implements OnChanges {
   ngOnChanges(changes: SimpleChanges) {
     if (!changes["summary"] || this.hydratedFromSummary || !this.summary) return;
     const sources = this.summary.sources.map((record) => this.sourceFromRecord(record)).filter((source) => source.title);
-    if (sources.length > 0) {
-      this.form = {
-        ...this.form,
-        sources,
-        schedule: {
-          ...this.form.schedule,
-          importCadence: this.timerCadence("import", this.form.schedule.importCadence),
-          reviewCadence: this.timerCadence("review", this.form.schedule.reviewCadence)
-        }
-      };
-      this.hydratedFromSummary = true;
-    }
+    const actions = (this.summary.actions ?? this.summary.blueprints).map((record) => this.actionFromRecord(record)).filter((action) => action.actionKey);
+    this.form = {
+      ...this.form,
+      sources: sources.length > 0 ? sources : this.form.sources,
+      actions: actions.length > 0 ? actions : this.form.actions,
+      schedule: {
+        ...this.form.schedule,
+        importCadence: this.timerCadence("import", this.form.schedule.importCadence),
+        reviewCadence: this.timerCadence("review", this.form.schedule.reviewCadence)
+      }
+    };
+    this.hydratedFromSummary = true;
   }
 
   addSource() {
@@ -327,7 +370,8 @@ export class JobSearchSetupPageComponent implements OnChanges {
   save() {
     this.saveSetup.emit({
       ...this.form,
-      sources: this.form.sources.filter((source) => source.title.trim())
+      sources: this.form.sources.filter((source) => source.title.trim()),
+      actions: this.form.actions.filter((action) => action.actionKey.trim()).map(({ customized: _customized, ...action }) => action)
     });
   }
 
@@ -363,6 +407,19 @@ export class JobSearchSetupPageComponent implements OnChanges {
     return value === undefined || value === null || value === "" ? fallback : String(value);
   }
 
+  listField(record: XrmRecord, key: string) {
+    const value = record.fields?.[key];
+    if (Array.isArray(value)) {
+      return value.map((item) => String(item).trim()).filter(Boolean);
+    }
+    return this.textList(this.field(record, key, ""));
+  }
+
+  boolField(record: XrmRecord, key: string) {
+    const value = record.fields?.[key];
+    return value === true || String(value ?? "").toLowerCase() === "true";
+  }
+
   private sourceFromRecord(record: XrmRecord): JobSearchSetupSourceInput {
     return {
       title: this.field(record, "title", record.displayName),
@@ -371,6 +428,20 @@ export class JobSearchSetupPageComponent implements OnChanges {
       cadence: this.field(record, "cadence", "manual"),
       importInstructions: this.field(record, "importInstructions", ""),
       privacyNotes: this.field(record, "privacyNotes", "")
+    };
+  }
+
+  private actionFromRecord(record: XrmRecord): JobSearchSetupActionInput {
+    return {
+      actionKey: this.field(record, "actionKey", this.field(record, "blueprintKind", record.externalKey ?? record.displayName)),
+      title: this.field(record, "title", record.displayName),
+      instructions: this.field(record, "instructions", this.field(record, "inputs", "")),
+      requiredContext: this.listField(record, "requiredContext"),
+      outputContract: this.listField(record, "outputContract"),
+      writesTo: this.listField(record, "writesTo"),
+      approvalPolicy: this.field(record, "approvalPolicy", this.field(record, "approvalRequired", "")),
+      status: this.field(record, "status", record.status),
+      customized: this.boolField(record, "customized")
     };
   }
 
@@ -424,7 +495,7 @@ function defaultSetupForm(): JobSearchSetupInput {
       mode: "master",
       baseCvPath: "./data/job-search/cv/master.md",
       variantPolicy: "Improve the canonical/base CV for fit. Do not create additional CV versions unless explicitly approved for a specific role.",
-      editorInstructions: "Draft concise patch suggestions against the canonical CV. Preserve factual claims and tailor summary, relevant projects, and keywords to the job description."
+      editorInstructions: "Draft concise CV edit suggestions against the canonical CV. Preserve factual claims and tailor summary, relevant projects, and keywords to the job description."
     },
     coverLetterStrategy: {
       mode: "high_fit_only",
@@ -454,6 +525,66 @@ function defaultSetupForm(): JobSearchSetupInput {
       channels: ["in_app"],
       digestCadence: "daily",
       instructions: "Show high-fit jobs and due follow-ups in the local queue."
-    }
+    },
+    actions: defaultSetupActions()
   };
+}
+
+function defaultSetupActions(): JobSearchSetupActionInput[] {
+  return [
+    {
+      actionKey: "import_jobs",
+      title: "Import job alerts and postings",
+      instructions: "Import only from configured sources. Preserve the original alert, URL, and raw job description. Create a raw_job_signal first, run dedupe, and promote only clear canonical jobs.",
+      requiredContext: ["oxrm://setup/job-search", "job_search.sources", "source URL or Gmail/thread context"],
+      outputContract: ["raw_job_signal", "job", "dedupe status"],
+      writesTo: ["raw_job_signal", "job"],
+      approvalPolicy: "No human approval is required for local import; approval is required before using real credentials or taking external action."
+    },
+    {
+      actionKey: "rate_fit",
+      title: "Rate JD/CV fit",
+      instructions: "Score only from evidence in the job description, configured profile, and CV context. Include current fit, pushable fit, confidence, strengths, gaps, risks, reason not higher, and next local action.",
+      requiredContext: ["oxrm://profile/job-search", "job.fullDescription", "base CV path or CV text", "existing job_fit history"],
+      outputContract: ["currentFitRate", "pushableFitRate", "confidence", "evidence", "gaps", "reasonNotHigher", "recommendedAction"],
+      writesTo: ["job_fit", "job"],
+      approvalPolicy: "No approval is required to create a local fit score. Human approval is required before applying or sending documents."
+    },
+    {
+      actionKey: "prepare_cv",
+      title: "Prepare CV for an application packet",
+      instructions: "Prepare local CV wording for the selected job using only factual claims present in the base CV or verified profile. Keep edits draft-only and record what changed.",
+      requiredContext: ["baseCvPath", "job.fullDescription", "job_fit.evidence", "application_packet"],
+      outputContract: ["cv_version", "changeSummary", "validationNotes", "application_packet.cvVersionId"],
+      writesTo: ["cv_version", "application_packet"],
+      approvalPolicy: "Human approval is always required before using, uploading, or sending a CV externally."
+    },
+    {
+      actionKey: "draft_cover_letter",
+      title: "Draft cover letter for an application packet",
+      instructions: "Draft concise cover-letter text only when the configured policy allows it. Use evidence from the CV, fit record, and job description. Never invent experience.",
+      requiredContext: ["coverLetterTemplatePath", "job.fullDescription", "job_fit.fitSummary", "selected CV"],
+      outputContract: ["cover_letter.body", "cover_letter.summary", "application_packet.coverLetterId"],
+      writesTo: ["cover_letter", "application_packet"],
+      approvalPolicy: "Human approval is always required before sending or uploading a cover letter."
+    },
+    {
+      actionKey: "prepare_follow_up",
+      title: "Prepare follow-up from application history",
+      instructions: "Read the application, communication ledger, responsible contact, last touch, and next action date. Draft one short follow-up or next-step recommendation. Do not send anything.",
+      requiredContext: ["application", "communication ledger", "responsible contact", "nextActionAt"],
+      outputContract: ["action_suggestion.recommendedAction", "reason", "evidence", "draftOutput", "approvalRequired"],
+      writesTo: ["action_suggestion", "approval_request"],
+      approvalPolicy: "Human approval is required before any message is sent or external outcome is recorded."
+    },
+    {
+      actionKey: "summarize_ledger",
+      title: "Summarize application thread and ledger",
+      instructions: "Summarize the current application state from local records and confirmed external events. Separate facts from assumptions, list open commitments, and recommend the next local action.",
+      requiredContext: ["application", "job", "job_fit", "application_packet", "communication ledger", "tasks"],
+      outputContract: ["latestStatus", "confirmedFacts", "openQuestions", "commitments", "missingData", "recommendedAction"],
+      writesTo: ["none"],
+      approvalPolicy: "No approval is required for read-only summaries. Approval is required before creating or executing follow-up actions."
+    }
+  ];
 }

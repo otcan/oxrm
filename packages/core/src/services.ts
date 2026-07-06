@@ -198,6 +198,18 @@ const jobSearchSetupProfileSchema = z
     pushableThreshold: 85
   });
 
+const jobSearchSetupActionSchema = z.object({
+  actionKey: z.string().min(1),
+  title: z.string().optional(),
+  instructions: z.string().optional(),
+  requiredContext: z.array(z.string()).optional(),
+  outputContract: z.array(z.string()).optional(),
+  writesTo: z.array(z.string()).optional(),
+  approvalPolicy: z.string().optional(),
+  status: z.string().optional(),
+  customized: z.boolean().optional()
+});
+
 const jobSearchSetupSchema = z.object({
   profile: jobSearchSetupProfileSchema,
   sources: z.array(jobSearchSetupSourceSchema).default([]),
@@ -252,6 +264,7 @@ const jobSearchSetupSchema = z.object({
       instructions: z.string().optional()
     })
     .default({ channels: ["in_app"], digestCadence: "daily" }),
+  actions: z.array(jobSearchSetupActionSchema).default([]),
   notes: z.string().optional()
 });
 
@@ -790,6 +803,128 @@ function firstNonEmpty(...values: Array<unknown>) {
   return undefined;
 }
 
+function stringList(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item).trim()).filter(Boolean);
+  }
+  if (typeof value === "string") {
+    return value
+      .split(/\n|,/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+function sameStringList(left: unknown, right: unknown) {
+  return JSON.stringify(stringList(left)) === JSON.stringify(stringList(right));
+}
+
+function actionKeyAliases(actionKey: string) {
+  const normalized = slugPart(actionKey).replace(/-/g, "_");
+  switch (normalized) {
+    case "import_jobs":
+    case "import_job":
+    case "import_job_alert":
+    case "import_job_alerts":
+      return ["import_jobs", "import-jobs", "import-postings", "import job postings", "import job alerts"];
+    case "rate_fit":
+    case "fit_rubric":
+    case "score_fit":
+      return ["rate_fit", "fit-rubric", "rate-fit", "rate job fit", "calculate job fit", "score_fit"];
+    case "prepare_application_packet":
+    case "create_application_packet":
+    case "application_packet":
+      return ["prepare_application_packet", "create-application-packet", "application packet"];
+    case "prepare_cv":
+    case "cv_editor":
+    case "cv":
+      return ["prepare_cv", "cv-editor", "cv version", "cv_variant", "cv variant"];
+    case "draft_cover_letter":
+    case "cover_letter":
+      return ["draft_cover_letter", "cover-letter", "cover letter"];
+    case "prepare_follow_up":
+    case "follow_up":
+      return ["prepare_follow_up", "follow-up", "follow up"];
+    case "summarize_ledger":
+    case "summarize_context":
+      return ["summarize_ledger", "summarize-ledger", "summarize relationship", "communication ledger"];
+    default:
+      return [normalized, slugPart(actionKey), actionKey];
+  }
+}
+
+function matchesActionKey(record: { externalKey?: string | null; displayName?: string; fields?: unknown; [key: string]: unknown } | null | undefined, actionKey: string) {
+  const aliases = actionKeyAliases(actionKey).map((alias) => alias.toLowerCase());
+  const fields = xrmFields(record);
+  const haystack = [
+    fields["actionKey"],
+    fields["key"],
+    fields["blueprintKind"],
+    fields["title"],
+    record?.externalKey,
+    record?.displayName
+  ]
+    .map((value) => String(value ?? "").toLowerCase())
+    .join(" ");
+  return aliases.some((alias) => haystack.includes(alias));
+}
+
+function jobSearchActionIdentity(record: { externalKey?: string | null; displayName?: string; fields?: unknown; [key: string]: unknown }) {
+  const configuredKey = xrmField(record, "actionKey");
+  if (configuredKey) {
+    return actionKeyAliases(configuredKey)[0] ?? slugPart(configuredKey);
+  }
+  const knownKeys = ["import_jobs", "rate_fit", "prepare_cv", "draft_cover_letter", "prepare_follow_up", "summarize_ledger", "prepare_application_packet", "inspect_view"];
+  const matchedKey = knownKeys.find((key) => matchesActionKey(record, key));
+  return matchedKey ? (actionKeyAliases(matchedKey)[0] ?? slugPart(matchedKey)) : slugPart(record.externalKey ?? record.displayName ?? "");
+}
+
+function actionBlueprintCustomized(defaultFields: Record<string, unknown>, fields: Record<string, unknown>) {
+  return (
+    String(fields["instructions"] ?? "") !== String(defaultFields["instructions"] ?? "") ||
+    !sameStringList(fields["requiredContext"], defaultFields["requiredContext"]) ||
+    !sameStringList(fields["outputContract"], defaultFields["outputContract"]) ||
+    !sameStringList(fields["writesTo"], defaultFields["writesTo"]) ||
+    String(fields["approvalPolicy"] ?? "") !== String(defaultFields["approvalPolicy"] ?? "")
+  );
+}
+
+function mergeActionBlueprintFields(
+  baseFields: Record<string, unknown>,
+  existingRecord: { fields?: unknown } | null | undefined,
+  override: z.infer<typeof jobSearchSetupActionSchema> | undefined
+) {
+  const existingFields = xrmFields(existingRecord);
+  const existingCustomizedValue = existingFields["customized"];
+  const explicitCustomized = existingCustomizedValue === true || String(existingCustomizedValue ?? "").toLowerCase() === "true";
+  const explicitUncustomized = existingCustomizedValue === false || String(existingCustomizedValue ?? "").toLowerCase() === "false";
+  const existingCustomized = explicitCustomized || (!explicitUncustomized && actionBlueprintCustomized(baseFields, existingFields));
+  const editableKeys = ["instructions", "requiredContext", "outputContract", "writesTo", "approvalPolicy"] as const;
+  const preserved = existingCustomized
+    ? Object.fromEntries(editableKeys.filter((key) => existingFields[key] !== undefined).map((key) => [key, existingFields[key]]))
+    : {};
+  const overrideFields = override
+    ? {
+        ...(override.instructions !== undefined ? { instructions: override.instructions } : {}),
+        ...(override.requiredContext !== undefined ? { requiredContext: override.requiredContext } : {}),
+        ...(override.outputContract !== undefined ? { outputContract: override.outputContract } : {}),
+        ...(override.writesTo !== undefined ? { writesTo: override.writesTo } : {}),
+        ...(override.approvalPolicy !== undefined ? { approvalPolicy: override.approvalPolicy } : {}),
+        ...(override.status !== undefined ? { status: override.status } : {})
+      }
+    : {};
+  const fields = {
+    ...baseFields,
+    ...preserved,
+    ...overrideFields
+  };
+  return {
+    ...fields,
+    customized: override?.customized ?? actionBlueprintCustomized(baseFields, fields)
+  };
+}
+
 function actionApprovalRequired(record: { fields?: unknown } | null | undefined) {
   const fields = xrmFields(record);
   const value = fields["approvalRequired"];
@@ -965,7 +1100,7 @@ function buildJobSearchSetupPlaybook(input: JobSearchSetup) {
     `Mode: ${input.cvStrategy.mode}`,
     `Base CV path: ${input.cvStrategy.baseCvPath || "Not set"}`,
     input.cvStrategy.variantPolicy || "Improve the canonical/base CV for fit. Do not create additional CV versions unless explicitly approved for a specific role.",
-    input.cvStrategy.editorInstructions || "Draft concise patch suggestions against the canonical CV. Keep every claim factual and grounded in the base CV.",
+    input.cvStrategy.editorInstructions || "Draft concise CV edit suggestions against the canonical CV. Keep every claim factual and grounded in the base CV.",
     "",
     "## Cover letter workflow",
     `Mode: ${input.coverLetterStrategy.mode}`,
@@ -1008,10 +1143,201 @@ function buildJobSearchAgentPrompt(input: JobSearchSetup) {
     "Import or paste job postings into XRM records with source URLs and raw job descriptions.",
     "Create job_fit records using the configured rubric. Treat scores as suggestions.",
     "Create application records only for jobs that pass the configured threshold or are explicitly requested by the human.",
-    "Draft CV fit patches against the canonical CV, cover letters, recruiter follow-ups, and application tasks only. Do not create extra CV files unless explicitly approved. Do not send or upload externally.",
+    "Draft CV edit suggestions against the canonical CV, cover letters, recruiter follow-ups, and application tasks only. Do not create extra CV files unless explicitly approved. Do not send or upload externally.",
     `Human approval required: ${input.automationPolicy.approvalRequired ? "yes" : "no"}.`,
     `Daily review cadence: ${input.schedule.reviewCadence}.`
   ].join("\n");
+}
+
+function jobSearchActionInput(input: JobSearchSetup, actionKey: string) {
+  return input.actions.find((action) => actionKeyAliases(actionKey).some((alias) => matchesActionKey({ fields: action }, alias)));
+}
+
+function buildJobSearchActionBlueprints(
+  input: JobSearchSetup,
+  existingBlueprints: Array<{ fields?: unknown; externalKey?: string | null; displayName?: string; [key: string]: unknown }> = []
+) {
+  const baseBlueprints = [
+    {
+      key: "import-jobs",
+      actionKey: "import_jobs",
+      title: "Import job alerts and postings",
+      appliesToViewKey: "job_search.source_inbox",
+      appliesToObjectType: "source_config",
+      trigger: input.schedule.importCadence,
+      automationLevel: input.automationPolicy.level,
+      approvalRequired: "No approval for local import; approval required before external action.",
+      inputs: "Source URL, alert email/thread, raw description, recruiter email, company, role, location, platform, received date.",
+      outputs: "Raw Job Signal and canonical Job Posting records with source URL, raw description, extraction notes, and dedupe status.",
+      instructions:
+        "Import only from configured sources. Preserve the original alert, URL, and raw job description. Create a raw_job_signal first, run dedupe, and promote only clear canonical jobs. Do not apply, message, upload, or claim external action.",
+      requiredContext: ["oxrm://setup/job-search", "job_search.sources", "source_config.importInstructions", "source URL or Gmail/thread context"],
+      outputContract: ["raw_job_signal.title", "raw_job_signal.rawText", "raw_job_signal.postingUrl", "raw_job_signal.dedupeStatus", "job.title", "job.company", "job.fullDescription"],
+      writesTo: ["raw_job_signal", "job"],
+      approvalPolicy: "No human approval is required for local import; approval is required before using real credentials or taking external action.",
+      humanControl: "Humans decide which sources and credentials exist. Agents must not use hidden credentials.",
+      riskLevel: "medium"
+    },
+    {
+      key: "fit-rubric",
+      actionKey: "rate_fit",
+      title: "Rate JD/CV fit",
+      appliesToViewKey: "job_search.jobs",
+      appliesToObjectType: "job",
+      trigger: "new_or_updated_job_posting",
+      automationLevel: input.fitRubric.mode,
+      approvalRequired: "No approval to score; human approval before applying.",
+      inputs: [
+        `Threshold: ${input.fitRubric.threshold}`,
+        `Must have: ${input.fitRubric.mustHave.join(", ") || "not specified"}`,
+        `Nice to have: ${input.fitRubric.niceToHave.join(", ") || "not specified"}`,
+        `Exclusions: ${input.fitRubric.exclusions.join(", ") || "not specified"}`,
+        input.fitRubric.instructions
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      outputs: "Job Fit record with fitRate, currentFitRate, pushableFitRate, confidence, evidence, gaps, risks, reasonNotHigher, and recommendedAction.",
+      instructions:
+        input.fitRubric.instructions ||
+        "Score only from evidence in the job description, configured profile, and CV context. Include current fit, pushable fit after honest document positioning, confidence, strengths, gaps, risks, reason not higher, and the next local action.",
+      requiredContext: ["oxrm://profile/job-search", "job.fullDescription", "job.requirements", "job.responsibilities", "base CV path or CV text", "existing job_fit history"],
+      outputContract: [
+        "fitRate",
+        "currentFitRate",
+        "pushableFitRate",
+        "confidence",
+        "fitSummary",
+        "evidence",
+        "mustHaveMatches",
+        "mustHaveGaps",
+        "niceToHaveMatches",
+        "exclusionRisks",
+        "reasonNotHigher",
+        "suggestedCvChanges",
+        "recommendedAction"
+      ],
+      writesTo: ["job_fit", "job"],
+      approvalPolicy: "No approval is required to create a local fit score. Human approval is required before applying or sending documents.",
+      humanControl: "Humans can override fit scores and archive jobs.",
+      riskLevel: "low"
+    },
+    {
+      key: "cv-editor",
+      actionKey: "prepare_cv",
+      title: "Prepare CV for an application packet",
+      appliesToViewKey: "job_search.applications",
+      appliesToObjectType: "application",
+      trigger: "high_fit_application_candidate",
+      automationLevel: input.automationPolicy.level,
+      approvalRequired: "Always required before upload or send.",
+      inputs: [
+        `Mode: ${input.cvStrategy.mode}`,
+        `Base CV path: ${input.cvStrategy.baseCvPath || "not set"}`,
+        input.cvStrategy.variantPolicy,
+        input.cvStrategy.editorInstructions
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      outputs: "CV version or draft body with factual change summary, validation notes, and application packet links.",
+      instructions:
+        input.cvStrategy.editorInstructions ||
+        "Prepare local CV wording for the selected job using only factual claims present in the base CV or verified profile. Keep edits draft-only and record what changed.",
+      requiredContext: ["baseCvPath", "job.fullDescription", "job_fit.evidence", "job_fit.gaps", "application_packet"],
+      outputContract: ["cv_version.title", "cv_version.changeSummary", "cv_version.validationNotes", "cv_version.body or sourcePath", "application_packet.cvVersionId"],
+      writesTo: ["cv_version", "application_packet"],
+      approvalPolicy: "Human approval is always required before using, uploading, or sending a CV externally.",
+      humanControl: "Humans approve factual claims, final wording, and external upload.",
+      riskLevel: "high"
+    },
+    {
+      key: "cover-letter",
+      actionKey: "draft_cover_letter",
+      title: "Draft cover letter for an application packet",
+      appliesToViewKey: "job_search.applications",
+      appliesToObjectType: "application",
+      trigger: `fit_rate_above_${input.coverLetterStrategy.threshold}`,
+      automationLevel: input.coverLetterStrategy.mode,
+      approvalRequired: "Always required before send or upload.",
+      inputs: [
+        `Mode: ${input.coverLetterStrategy.mode}`,
+        `Template path: ${input.coverLetterStrategy.templatePath || "not set"}`,
+        parsedCoverLetterThreshold(input),
+        input.coverLetterStrategy.editorInstructions
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      outputs: "Cover Letter record with draft body, summary, and application packet link.",
+      instructions:
+        input.coverLetterStrategy.editorInstructions ||
+        "Draft concise cover-letter text only when the configured policy allows it. Use evidence from the CV, fit record, and job description. Never invent experience.",
+      requiredContext: ["coverLetterTemplatePath", "job.fullDescription", "job_fit.fitSummary", "job_fit.suggestedCoverLetterAngle", "selected CV"],
+      outputContract: ["cover_letter.title", "cover_letter.body", "cover_letter.summary", "cover_letter.validationNotes", "application_packet.coverLetterId"],
+      writesTo: ["cover_letter", "application_packet"],
+      approvalPolicy: "Human approval is always required before sending or uploading a cover letter.",
+      humanControl: "Humans approve final cover letters and decide whether to use one.",
+      riskLevel: "high"
+    },
+    {
+      key: "follow-up",
+      actionKey: "prepare_follow_up",
+      title: "Prepare follow-up from application history",
+      appliesToViewKey: "job_search.applications",
+      appliesToObjectType: "application",
+      trigger: input.schedule.reviewCadence,
+      automationLevel: input.automationPolicy.level,
+      approvalRequired: "Always required before sending.",
+      inputs: "Application stage, communication ledger, responsible person, last touch, due date, and previous drafts.",
+      outputs: "Action Suggestion with recommended action, reason, evidence, draft output, approval state, and due date.",
+      instructions:
+        "Read the application, communication ledger, responsible contact, last touch, and next action date. Draft one short follow-up or next-step recommendation. Do not send anything; create a local suggestion or draft only.",
+      requiredContext: ["application", "communication ledger", "responsible contact", "last inbound/outbound", "nextActionAt", "existing drafts"],
+      outputContract: ["action_suggestion.title", "action_suggestion.recommendedAction", "action_suggestion.reason", "action_suggestion.evidence", "action_suggestion.draftOutput", "action_suggestion.approvalRequired"],
+      writesTo: ["action_suggestion", "approval_request"],
+      approvalPolicy: "Human approval is required before any message is sent or external outcome is recorded.",
+      humanControl: "Humans send externally and then record what happened.",
+      riskLevel: "medium"
+    },
+    {
+      key: "summarize-ledger",
+      actionKey: "summarize_ledger",
+      title: "Summarize application thread and ledger",
+      appliesToViewKey: "job_search.applications",
+      appliesToObjectType: "application",
+      trigger: "before_review_or_follow_up",
+      automationLevel: "manual",
+      approvalRequired: "Not required; read-only summary.",
+      inputs: "Application, linked job, fit record, communication ledger, tasks, contacts, documents, and approval history.",
+      outputs: "Short status summary, open questions, missing data, commitments, and suggested next local action.",
+      instructions:
+        "Summarize the current application state from local records and confirmed external events. Separate facts from assumptions, list open commitments, and recommend the next local action.",
+      requiredContext: ["application", "job", "job_fit", "application_packet", "communication ledger", "tasks", "action_suggestions"],
+      outputContract: ["latestStatus", "confirmedFacts", "openQuestions", "commitments", "missingData", "recommendedAction"],
+      writesTo: ["none"],
+      approvalPolicy: "No approval is required for read-only summaries. Approval is required before creating or executing follow-up actions.",
+      humanControl: "Humans decide whether the summary should become a task, note, or follow-up suggestion.",
+      riskLevel: "low"
+    }
+  ];
+
+  return baseBlueprints.map((blueprint) => {
+    const existing = existingBlueprints.find((record) => matchesActionKey(record, blueprint.actionKey) || matchesJobSearchBlueprint(record, [blueprint.key]));
+    const override = jobSearchActionInput(input, blueprint.actionKey);
+    const baseFields = {
+      ...blueprint,
+      blueprintKind: blueprint.key,
+      templateKey: "job_search",
+      status: "active",
+      defaultVersion: "2026-07"
+    };
+    return {
+      ...blueprint,
+      fields: mergeActionBlueprintFields(baseFields, existing, override)
+    };
+  });
+}
+
+function parsedCoverLetterThreshold(input: JobSearchSetup) {
+  return `Threshold: ${input.coverLetterStrategy.threshold}`;
 }
 
 function jobSearchSetupGaps(input: {
@@ -1038,7 +1364,11 @@ function matchesJobSearchBlueprint(
   record: { fields?: unknown; externalKey?: string | null; displayName?: string; [key: string]: unknown } | null | undefined,
   aliases: string[]
 ) {
+  if (aliases.some((alias) => matchesActionKey(record, alias))) {
+    return true;
+  }
   const haystack = [
+    xrmField(record, "actionKey"),
     xrmField(record, "blueprintKind"),
     xrmField(record, "title"),
     xrmField(record, "appliesToObjectType"),
@@ -1196,7 +1526,7 @@ function buildJobSearchSetupReadiness(input: {
       owner: "human",
       title: "Define the CV editing blueprint",
       why: "The agent needs document boundaries before it can safely draft CV edits.",
-      suggestedAction: "Configure CV mode, base CV path, fit-patch policy, and editing rules.",
+      suggestedAction: "Configure CV mode, base CV path, tailoring policy, and editing rules.",
       agentInstruction: "Do not draft CV edits until the CV blueprint exists."
     });
   } else {
@@ -1342,8 +1672,8 @@ function buildJobSearchSetupReadiness(input: {
       ? "Resolve blocking setup todos before importing, scoring, drafting, or creating application records."
       : "Setup has no blocking gaps; run the daily loop: read sources, inspect postings, score fit, propose actions, and draft only.",
     warnings.some((item) => item.key.startsWith("cv."))
-      ? "If the base CV is missing, ask the human for it before drafting CV fit patches."
-      : "When drafting CV fit patches, preserve factual claims and keep drafts local until approval.",
+      ? "If the base CV is missing, ask the human for it before drafting CV edit suggestions."
+      : "When drafting CV edit suggestions, preserve factual claims and keep drafts local until approval.",
     warnings.some((item) => item.key.startsWith("cover_letter."))
       ? "If the cover-letter template is missing, ask the human for it or keep cover letters manual."
       : "Draft cover letters only when the configured policy and threshold allow it.",
@@ -2317,6 +2647,7 @@ export function createCrmServices({ db, backupsRequired = false }: ServiceContex
         sources: jobSources,
         timers: jobTimers,
         blueprints: jobBlueprints,
+        actions: jobBlueprints,
         views,
         cvStrategy: findBlueprint("cv-editor", "create-application-packet", "cv version", "cv_variant", "cv variant") ?? null,
         coverLetterStrategy: findBlueprint("cover-letter", "cover letter", "create-application-packet") ?? null,
@@ -2339,6 +2670,31 @@ export function createCrmServices({ db, backupsRequired = false }: ServiceContex
           "Draft only, then wait for human approval before external action."
         ]
       };
+    },
+
+    async listJobSearchActions() {
+      const setup = await this.getJobSearchSetup();
+      const seen = new Set<string>();
+      return setup.blueprints
+        .filter((record) => xrmField(record, "status", record.status) !== "archived")
+        .filter((record) => {
+          const key = jobSearchActionIdentity(record);
+          if (!key || seen.has(key)) {
+            return false;
+          }
+          seen.add(key);
+          return true;
+        })
+        .sort((left, right) => jobSearchActionIdentity(left).localeCompare(jobSearchActionIdentity(right)));
+    },
+
+    async getJobSearchAction(actionKey: string) {
+      const actions = await this.listJobSearchActions();
+      const action = actions.find((record) => matchesActionKey(record, actionKey) || matchesJobSearchBlueprint(record, [actionKey]));
+      if (!action) {
+        throw serviceError("job_search_action_not_found", 404, "job_search_action_not_found");
+      }
+      return action;
     },
 
     async getJobSearchSetupNext() {
@@ -2410,6 +2766,8 @@ export function createCrmServices({ db, backupsRequired = false }: ServiceContex
           "job_search.suggest_application_channel",
           "job_search.prepare_application_packet",
           "job_search.get_application_ledger",
+          "job_search.list_actions",
+          "job_search.get_action",
           "job_search.record_application_event",
           "job_search.get_action_queue",
           "job_search.propose_action",
@@ -3377,6 +3735,7 @@ export function createCrmServices({ db, backupsRequired = false }: ServiceContex
       const profileFields = buildJobSearchProfileFields(parsed);
       const activeSourceKeys = new Set(parsed.sources.map((source) => `job-search:setup:source:${slugPart(source.title)}`));
       const existingSetupSources = await this.searchXrmRecords({ objectType: "source_config", limit: 500 });
+      const existingSetupBlueprints = await this.searchXrmRecords({ objectType: "action_blueprint", limit: 500 });
       const isJobSearchSourceConfig = (record: { externalKey?: string | null; source?: string | null; metadata?: unknown }) =>
         record.externalKey?.startsWith("job-search:setup:source:") ||
         record.externalKey?.startsWith("job-search:source:") ||
@@ -3435,94 +3794,7 @@ export function createCrmServices({ db, backupsRequired = false }: ServiceContex
         );
       }
 
-      const blueprintRecords = [
-        {
-          key: "import-jobs",
-          title: "Import job postings from configured sources",
-          appliesToViewKey: "job_search.sources",
-          appliesToObjectType: "source_config",
-          trigger: parsed.schedule.importCadence,
-          automationLevel: parsed.automationPolicy.level,
-          approvalRequired: "No approval for local import; approval required before external action.",
-          inputs: "Source URL, raw description, recruiter email, company, role, location, platform, received date.",
-          outputs: "Job Posting, Job Alert, Communication Ledger entry, and dedupe note.",
-          humanControl: "Humans decide which sources and credentials exist. Agents must not use hidden credentials.",
-          riskLevel: "medium"
-        },
-        {
-          key: "fit-rubric",
-          title: "Calculate job fit with evidence",
-          appliesToViewKey: "job_search.jobs",
-          appliesToObjectType: "job",
-          trigger: "new_or_updated_job_posting",
-          automationLevel: parsed.fitRubric.mode,
-          approvalRequired: "No approval to score; human approval before applying.",
-          inputs: [
-            `Threshold: ${parsed.fitRubric.threshold}`,
-            `Must have: ${parsed.fitRubric.mustHave.join(", ") || "not specified"}`,
-            `Nice to have: ${parsed.fitRubric.niceToHave.join(", ") || "not specified"}`,
-            `Exclusions: ${parsed.fitRubric.exclusions.join(", ") || "not specified"}`,
-            parsed.fitRubric.instructions
-          ]
-            .filter(Boolean)
-            .join("\n"),
-          outputs: "Job Fit record with fitRate, fitSummary, strengths, gaps, risks, and suggested next action.",
-          humanControl: "Humans can override fit scores and archive jobs.",
-          riskLevel: "low"
-        },
-        {
-          key: "cv-editor",
-          title: "Improve canonical CV fit",
-          appliesToViewKey: "job_search.applications",
-          appliesToObjectType: "application",
-          trigger: "high_fit_application_candidate",
-          automationLevel: parsed.automationPolicy.level,
-          approvalRequired: "Always required before upload or send.",
-          inputs: [
-            `Mode: ${parsed.cvStrategy.mode}`,
-            `Base CV path: ${parsed.cvStrategy.baseCvPath || "not set"}`,
-            parsed.cvStrategy.variantPolicy,
-            parsed.cvStrategy.editorInstructions
-          ]
-            .filter(Boolean)
-            .join("\n"),
-          outputs: "CV fit patch, edit summary, and optional updated canonical CV file after approval.",
-          humanControl: "Humans approve factual claims, final wording, and external upload.",
-          riskLevel: "high"
-        },
-        {
-          key: "cover-letter",
-          title: "Draft cover letters for high-fit applications",
-          appliesToViewKey: "job_search.applications",
-          appliesToObjectType: "application",
-          trigger: `fit_rate_above_${parsed.coverLetterStrategy.threshold}`,
-          automationLevel: parsed.coverLetterStrategy.mode,
-          approvalRequired: "Always required before send or upload.",
-          inputs: [
-            `Mode: ${parsed.coverLetterStrategy.mode}`,
-            `Template path: ${parsed.coverLetterStrategy.templatePath || "not set"}`,
-            parsed.coverLetterStrategy.editorInstructions
-          ]
-            .filter(Boolean)
-            .join("\n"),
-          outputs: "Cover Letter record with draft body, summary, and application link.",
-          humanControl: "Humans approve final cover letters and decide whether to use one.",
-          riskLevel: "high"
-        },
-        {
-          key: "follow-up",
-          title: "Draft recruiter and application follow-ups",
-          appliesToViewKey: "job_search.applications",
-          appliesToObjectType: "application",
-          trigger: parsed.schedule.reviewCadence,
-          automationLevel: parsed.automationPolicy.level,
-          approvalRequired: "Always required before sending.",
-          inputs: "Application stage, communication ledger, responsible person, last touch, due date, and previous drafts.",
-          outputs: "Action Suggestion, draft follow-up, approval request, and next task.",
-          humanControl: "Humans send externally and then record what happened.",
-          riskLevel: "medium"
-        }
-      ];
+      const blueprintRecords = buildJobSearchActionBlueprints(parsed, existingSetupBlueprints);
 
       await Promise.all(
         blueprintRecords.map((blueprint) =>
@@ -3530,12 +3802,7 @@ export function createCrmServices({ db, backupsRequired = false }: ServiceContex
             objectType: "action_blueprint",
             externalKey: `job-search:setup:blueprint:${blueprint.key}`,
             displayName: blueprint.title,
-            fields: {
-              ...blueprint,
-              blueprintKind: blueprint.key,
-              templateKey: "job_search",
-              status: "active"
-            },
+            fields: blueprint.fields,
             status: "active",
             source: "job-search-setup",
             metadata
@@ -3548,20 +3815,20 @@ export function createCrmServices({ db, backupsRequired = false }: ServiceContex
           objectType: "automation_timer",
           externalKey: "job-search:setup:timer:import-fit",
           displayName: "Daily source import and fit scoring",
-	          fields: {
-	            title: "Daily source import and fit scoring",
-	            cadence: parsed.schedule.importCadence,
-	            timerKind: "source_import_and_fit",
-	            timezone: parsed.schedule.timezone,
-	            nextRunAt: null,
-	            lastRunAt: null,
-	            lastRunSummary: "Not run yet. This is an operating instruction until a scheduler/agent executes it.",
-	            runner: "manual_or_agent",
-	            task: "Import configured sources, dedupe postings, preserve raw descriptions, and calculate job fit.",
-	            blueprint: "Import job postings from configured sources; Calculate job fit with evidence",
-	            approvalRequired: "No approval to score; approval required before applying or sending.",
-	            status: "planned_manual"
-	          },
+          fields: {
+            title: "Daily source import and fit scoring",
+            cadence: parsed.schedule.importCadence,
+            timerKind: "source_import_and_fit",
+            timezone: parsed.schedule.timezone,
+            nextRunAt: null,
+            lastRunAt: null,
+            lastRunSummary: "Not run yet. This is an operating instruction until a scheduler/agent executes it.",
+            runner: "manual_or_agent",
+            task: "Import configured sources, dedupe postings, preserve raw descriptions, and calculate job fit.",
+            blueprint: "Import job postings from configured sources; Calculate job fit with evidence",
+            approvalRequired: "No approval to score; approval required before applying or sending.",
+            status: "planned_manual"
+          },
           status: "active",
           source: "job-search-setup",
           metadata
@@ -3570,20 +3837,20 @@ export function createCrmServices({ db, backupsRequired = false }: ServiceContex
           objectType: "automation_timer",
           externalKey: "job-search:setup:timer:review-drafts",
           displayName: "Daily review, drafts, and follow-ups",
-	          fields: {
-	            title: "Daily review, drafts, and follow-ups",
-	            cadence: parsed.schedule.reviewCadence,
-	            timerKind: "drafts_and_followups",
-	            timezone: parsed.schedule.timezone,
-	            nextRunAt: null,
-	            lastRunAt: null,
-	            lastRunSummary: "Not run yet. This is an operating instruction until a scheduler/agent executes it.",
-	            runner: "manual_or_agent",
-	            task: "Review high-fit suggestions, prepare CV fit patches and cover letter drafts, draft follow-ups, and create approval tasks.",
-	            blueprint: "Improve canonical CV fit; Draft cover letters for high-fit applications; Draft recruiter and application follow-ups",
-	            approvalRequired: parsed.automationPolicy.approvalRequired ? "Always required" : "Configured as optional",
-	            status: "planned_manual"
-	          },
+          fields: {
+            title: "Daily review, drafts, and follow-ups",
+            cadence: parsed.schedule.reviewCadence,
+            timerKind: "drafts_and_followups",
+            timezone: parsed.schedule.timezone,
+            nextRunAt: null,
+            lastRunAt: null,
+            lastRunSummary: "Not run yet. This is an operating instruction until a scheduler/agent executes it.",
+            runner: "manual_or_agent",
+            task: "Review high-fit suggestions, prepare CV edit suggestions and cover letter drafts, draft follow-ups, and create approval tasks.",
+            blueprint: "Prepare CV for an application packet; Draft cover letters for high-fit applications; Draft recruiter and application follow-ups",
+            approvalRequired: parsed.automationPolicy.approvalRequired ? "Always required" : "Configured as optional",
+            status: "planned_manual"
+          },
           status: "active",
           source: "job-search-setup",
           metadata

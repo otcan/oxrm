@@ -161,6 +161,10 @@ export class CrmApiService {
     });
   }
 
+  async listJobSearchActions() {
+    return this.request<XrmRecord[]>("/api/job-search/actions");
+  }
+
   async createXrmRecord(input: XrmRecordInput) {
     return this.request<XrmRecord>("/api/xrm/records", {
       method: "POST",

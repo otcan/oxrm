@@ -26,6 +26,10 @@ for the authoritative URL when ports are customized.
   blueprint state.
 - `oxrm://playbook/job-search`: operator and agent instructions for running the
   job-search loop.
+- `oxrm://actions/job-search`: configured job-search actions and their editable
+  instructions.
+- `oxrm://actions/job-search/{actionKey}`: one configured action such as
+  `rate_fit` or `import_jobs`.
 
 Example:
 
@@ -33,6 +37,7 @@ Example:
 ./oxrm cli mcp:read crm://queue/today
 ./oxrm cli mcp:read oxrm://setup/job-search
 ./oxrm cli mcp:read oxrm://playbook/job-search
+./oxrm cli mcp:read oxrm://actions/job-search/rate_fit
 ```
 
 ## Read Tools
@@ -66,6 +71,8 @@ Example:
 - `xrm.run_view`
 - `job_search.get_setup`
 - `job_search.get_setup_next`
+- `job_search.list_actions`
+- `job_search.get_action`
 
 ## Write Tools
 

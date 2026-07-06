@@ -527,7 +527,7 @@ export class XrmRecordDetailComponent implements OnChanges {
               : slug === "cv_template" || slug === "cover_letter_template"
                 ? ["title", "version", "focus", "tone", "notes"]
                 : slug === "action_blueprint"
-                  ? ["title", "appliesToViewKey", "appliesToObjectType", "automationLevel", "approvalRequired", "riskLevel"]
+                  ? ["title", "actionKey", "instructions", "requiredContext", "outputContract", "writesTo", "approvalPolicy", "customized"]
                   : slug === "action_suggestion"
                     ? [
                         "title",

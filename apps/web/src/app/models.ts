@@ -356,6 +356,18 @@ export interface JobSearchSetupSourceInput {
   privacyNotes?: string;
 }
 
+export interface JobSearchSetupActionInput {
+  actionKey: string;
+  title?: string;
+  instructions?: string;
+  requiredContext: string[];
+  outputContract: string[];
+  writesTo: string[];
+  approvalPolicy?: string;
+  status?: string;
+  customized?: boolean;
+}
+
 export interface JobSearchSetupInput {
   sources: JobSearchSetupSourceInput[];
   cvStrategy: {
@@ -393,6 +405,7 @@ export interface JobSearchSetupInput {
     digestCadence: string;
     instructions?: string;
   };
+  actions: JobSearchSetupActionInput[];
   notes?: string;
 }
 
@@ -423,6 +436,7 @@ export interface JobSearchSetupSummary {
   sources: XrmRecord[];
   timers: XrmRecord[];
   blueprints: XrmRecord[];
+  actions?: XrmRecord[];
   views: ViewDefinition[];
   cvStrategy: XrmRecord | null;
   coverLetterStrategy: XrmRecord | null;

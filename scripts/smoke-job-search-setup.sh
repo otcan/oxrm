@@ -35,6 +35,8 @@ node -e '
   }
   if (!Array.isArray(data.timers) || data.timers.length < 2) fail("job_search_setup_missing_timers");
   if (!Array.isArray(data.blueprints) || data.blueprints.length < 4) fail("job_search_setup_missing_blueprints");
+  if (!data.blueprints.some((blueprint) => blueprint.fields?.actionKey === "rate_fit")) fail("job_search_setup_missing_rate_fit_action");
+  if (!data.blueprints.some((blueprint) => Array.isArray(blueprint.fields?.outputContract))) fail("job_search_setup_missing_action_output_contract");
   if (typeof data.readinessScore !== "number" || data.readinessScore < 1) fail("job_search_setup_missing_readiness");
   if (!Array.isArray(data.todos) || !Array.isArray(data.warnings)) fail("job_search_setup_missing_todos");
   if (!Array.isArray(data.agentDirections) || data.agentDirections.length < 1) fail("job_search_setup_missing_agent_directions");
@@ -117,5 +119,11 @@ grep -F "job_search" "$tmp_dir/mcp-tool.json" >/dev/null
 
 ./oxrm cli mcp:call job_search.get_setup_next --input '{}' >"$tmp_dir/mcp-next-tool.json"
 grep -F "agentDirections" "$tmp_dir/mcp-next-tool.json" >/dev/null
+
+./oxrm cli mcp:read oxrm://actions/job-search/rate_fit >"$tmp_dir/mcp-action.json"
+grep -F "Rate JD/CV fit" "$tmp_dir/mcp-action.json" >/dev/null
+
+./oxrm cli mcp:call job_search.get_action --input '{"actionKey":"rate_fit"}' >"$tmp_dir/mcp-action-tool.json"
+grep -F "outputContract" "$tmp_dir/mcp-action-tool.json" >/dev/null
 
 echo "Job search setup smoke passed."

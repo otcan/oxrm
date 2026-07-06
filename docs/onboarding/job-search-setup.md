@@ -45,7 +45,8 @@ The setup flow writes normal XRM records:
 - `source_config` records for job boards, career pages, recruiter inboxes,
   referrals, CSVs, APIs, and manual sources
 - `action_blueprint` records for importing jobs, calculating fit, creating CV
-  variants, drafting cover letters, and preparing follow-ups
+  versions, drafting cover letters, preparing follow-ups, and summarizing the
+  application ledger
 - `automation_timer` records for daily import/scoring and daily review/drafts
 - an `operator_playbook` record with human and agent instructions
 - `setup_todo` records for open setup gaps and warnings
@@ -129,6 +130,24 @@ Define:
 Fit scores are suggestions. They should include evidence, uncertainty, gaps,
 and the proposed next action.
 
+## Actions
+
+Actions are the per-instance instruction layer. They are stored as editable
+`action_blueprint` records rather than separate prompt files.
+
+The job-search setup creates actions for:
+
+- importing job alerts and postings
+- rating JD/CV fit
+- preparing CV material for an application packet
+- drafting cover letters
+- preparing follow-ups
+- summarizing an application thread and ledger
+
+Each action records its instructions, required context, output contract, target
+records, and approval policy. The setup page can edit these instructions, and
+MCP agents can read them through `oxrm://actions/job-search`.
+
 ## Timers
 
 The setup creates two timer records:
@@ -147,8 +166,11 @@ execute the loop until scheduled execution is wired for the relevant source.
 ./oxrm cli mcp:read oxrm://profile/job-search
 ./oxrm cli mcp:read oxrm://daily-contract/job-search
 ./oxrm cli mcp:read oxrm://playbook/job-search
+./oxrm cli mcp:read oxrm://actions/job-search
+./oxrm cli mcp:read oxrm://actions/job-search/rate_fit
 ./oxrm cli mcp:call job_search.get_setup --input '{}'
 ./oxrm cli mcp:call job_search.get_setup_next --input '{}'
+./oxrm cli mcp:call job_search.get_action --input '{"actionKey":"rate_fit"}'
 ```
 
 ## Custom setup

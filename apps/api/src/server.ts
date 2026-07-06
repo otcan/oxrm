@@ -219,6 +219,15 @@ export async function buildServer() {
     return services.getJobSearchDailyContract();
   });
 
+  app.get("/api/job-search/actions", async () => {
+    return services.listJobSearchActions();
+  });
+
+  app.get("/api/job-search/actions/:actionKey", async (request) => {
+    const params = request.params as { actionKey: string };
+    return services.getJobSearchAction(params.actionKey);
+  });
+
   app.get("/api/job-search/source-inbox", async (request) => {
     const query = request.query as { q?: string; status?: string; limit?: string };
     return services.listJobSearchSourceInbox({

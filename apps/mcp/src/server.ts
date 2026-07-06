@@ -39,6 +39,20 @@ function stripConnectorFields(value: unknown): unknown {
   return value;
 }
 
+function recordFields(record: { fields?: unknown } | null | undefined): Record<string, unknown> {
+  return record?.fields && typeof record.fields === "object" && !Array.isArray(record.fields) ? (record.fields as Record<string, unknown>) : {};
+}
+
+function recordField(record: { fields?: unknown; [key: string]: unknown } | null | undefined, key: string, fallback = "") {
+  const value = recordFields(record)[key] ?? record?.[key];
+  return value === undefined || value === null || value === "" ? fallback : String(value);
+}
+
+function listField(record: { fields?: unknown } | null | undefined, key: string) {
+  const value = recordFields(record)[key];
+  return Array.isArray(value) ? value.map((item) => String(item)).filter(Boolean) : String(value ?? "").split(/\n|,/).map((item) => item.trim()).filter(Boolean);
+}
+
 const xrmSlugSchema = z
   .string()
   .min(2)
@@ -72,6 +86,18 @@ const createViewSchema = {
   isDefault: z.boolean().default(false),
   createdByAgentId: z.string().uuid().optional()
 };
+
+const jobSearchSetupActionToolSchema = z.object({
+  actionKey: z.string().min(1),
+  title: z.string().optional(),
+  instructions: z.string().optional(),
+  requiredContext: z.array(z.string()).optional(),
+  outputContract: z.array(z.string()).optional(),
+  writesTo: z.array(z.string()).optional(),
+  approvalPolicy: z.string().optional(),
+  status: z.string().optional(),
+  customized: z.boolean().optional()
+});
 
 const jobSearchSetupToolSchema = {
   profile: z
@@ -166,6 +192,7 @@ const jobSearchSetupToolSchema = {
       instructions: z.string().optional()
     })
     .default({ channels: ["in_app"], digestCadence: "daily" }),
+  actions: z.array(jobSearchSetupActionToolSchema).default([]),
   notes: z.string().optional()
 };
 
@@ -288,6 +315,26 @@ export async function buildMcpHttpServer() {
       };
     });
 
+    server.resource("oxrm.actions.job_search", "oxrm://actions/job-search", async (uri) => ({
+      contents: [{ uri: uri.href, text: JSON.stringify(await tools.services.listJobSearchActions(), null, 2) }]
+    }));
+
+    server.resource(
+      "oxrm.action.job_search",
+      new ResourceTemplate("oxrm://actions/job-search/{actionKey}", { list: undefined }),
+      async (uri, params) => {
+        const actionKey = Array.isArray(params.actionKey) ? params.actionKey[0] : params.actionKey;
+        return {
+          contents: [
+            {
+              uri: uri.href,
+              text: JSON.stringify(actionKey ? await tools.services.getJobSearchAction(actionKey) : null, null, 2)
+            }
+          ]
+        };
+      }
+    );
+
     server.resource(
       "crm.lead",
       new ResourceTemplate("crm://leads/{leadId}", { list: undefined }),
@@ -343,6 +390,70 @@ export async function buildMcpHttpServer() {
         }
       ]
     }));
+
+    const jobSearchActionPromptArgs = {
+      recordId: z.string().optional(),
+      jobId: z.string().optional(),
+      applicationId: z.string().optional(),
+      notes: z.string().optional()
+    };
+    const registerJobSearchActionPrompt = (name: string, description: string, actionKey: string) => {
+      server.prompt(name, description, jobSearchActionPromptArgs, async (input) => {
+        const action = await tools.services.getJobSearchAction(actionKey);
+        const title = recordField(action, "title", action.displayName);
+        const instructions = recordField(action, "instructions", recordField(action, "inputs", ""));
+        const requiredContext = listField(action, "requiredContext");
+        const outputContract = listField(action, "outputContract");
+        const writesTo = listField(action, "writesTo");
+        const refs = [
+          "Read oxrm://setup/job-search.",
+          "Read oxrm://playbook/job-search.",
+          `Read oxrm://actions/job-search/${recordField(action, "actionKey", actionKey)}.`,
+          input.recordId ? `Read xrm://records/${input.recordId}.` : "",
+          input.jobId ? `Read xrm://records/${input.jobId}.` : "",
+          input.applicationId ? `Read xrm://records/${input.applicationId}.` : ""
+        ].filter(Boolean);
+        return {
+          messages: [
+            {
+              role: "user",
+              content: {
+                type: "text",
+                text: [
+                  `Run the job-search action: ${title}.`,
+                  "",
+                  ...refs,
+                  "",
+                  "Instructions:",
+                  instructions,
+                  "",
+                  "Required context:",
+                  requiredContext.map((item) => `- ${item}`).join("\n") || "- Use the configured setup and selected record.",
+                  "",
+                  "Output contract:",
+                  outputContract.map((item) => `- ${item}`).join("\n") || "- Return a concise local result.",
+                  "",
+                  `Writes to: ${writesTo.join(", ") || "local records only"}.`,
+                  `Approval policy: ${recordField(action, "approvalPolicy", recordField(action, "approvalRequired", ""))}`,
+                  input.notes ? `Notes: ${input.notes}` : "",
+                  "",
+                  "Do not send, upload, apply, message, or claim an external action happened."
+                ]
+                  .filter((line) => line !== "")
+                  .join("\n")
+              }
+            }
+          ]
+        };
+      });
+    };
+
+    registerJobSearchActionPrompt("job-search-import-alert", "Import a job alert or posting using the configured source rules.", "import_jobs");
+    registerJobSearchActionPrompt("job-search-rate-fit", "Rate JD/CV fit using the instance's configured rubric and output contract.", "rate_fit");
+    registerJobSearchActionPrompt("job-search-prepare-cv", "Prepare local CV material for an application packet.", "prepare_cv");
+    registerJobSearchActionPrompt("job-search-draft-cover-letter", "Draft a local cover letter for an application packet.", "draft_cover_letter");
+    registerJobSearchActionPrompt("job-search-prepare-follow-up", "Prepare a local follow-up suggestion from application history.", "prepare_follow_up");
+    registerJobSearchActionPrompt("job-search-summarize-ledger", "Summarize an application thread and communication ledger.", "summarize_ledger");
 
     server.tool(
       "crm.search_leads",
@@ -640,6 +751,19 @@ export async function buildMcpHttpServer() {
       "Read the agent/human operating contract for today's job-search loop.",
       {},
       async () => toContent(await tools.services.getJobSearchDailyContract())
+    );
+
+    server.tool("job_search.list_actions", "List configured job-search action blueprints and editable instructions.", {}, async () =>
+      toContent(await tools.services.listJobSearchActions())
+    );
+
+    server.tool(
+      "job_search.get_action",
+      "Read one configured job-search action blueprint by action key, for example rate_fit or import_jobs.",
+      {
+        actionKey: z.string().min(1)
+      },
+      async (input) => toContent(await tools.services.getJobSearchAction(input.actionKey))
     );
 
     server.tool(

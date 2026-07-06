@@ -133,6 +133,8 @@ async function main() {
             "setup:job-search [--input '{...}']",
             "setup:job-search:get",
             "setup:job-search:next",
+            "action:list [--scope job_search]",
+            "action:get ACTION_KEY",
             "queue:due",
             "task:list [--status open]",
             "task:create --title TITLE [--lead-id ID] [--due-at ISO]",
@@ -452,6 +454,24 @@ async function main() {
     case "setup:job-search:next":
       print(await requestApi(ctx, "/api/setup/job-search/next"));
       break;
+
+    case "action:list": {
+      const scope = String(parsed.flags.get("scope") ?? "job_search");
+      if (scope !== "job_search") {
+        throw new Error(`unsupported_action_scope:${scope}`);
+      }
+      print(await requestApi(ctx, "/api/job-search/actions"));
+      break;
+    }
+
+    case "action:get": {
+      const actionKey = parsed.positional[0] ?? parsed.flags.get("action-key");
+      if (!actionKey) {
+        throw new Error("missing_action_key");
+      }
+      print(await requestApi(ctx, `/api/job-search/actions/${encodeURIComponent(actionKey)}`));
+      break;
+    }
 
     case "queue:due":
       print(await requestApi(ctx, "/api/assignments/due"));

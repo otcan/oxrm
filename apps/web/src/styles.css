@@ -872,6 +872,11 @@ h2 {
   gap: 12px;
 }
 
+.action-editor-list {
+  display: grid;
+  gap: 12px;
+}
+
 .source-editor-row {
   display: grid;
   grid-template-columns: minmax(160px, 1fr) minmax(130px, 0.6fr) minmax(130px, 0.6fr) minmax(180px, 1fr);
@@ -880,6 +885,38 @@ h2 {
   border: 1px solid #d8dee8;
   border-radius: 8px;
   background: #fbfdff;
+}
+
+.action-editor-row {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #d8dee8;
+  border-radius: 8px;
+  background: #fbfdff;
+}
+
+.action-editor-row header {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.action-editor-row header span,
+.action-editor-row header small {
+  display: block;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.action-editor-row header strong {
+  display: block;
+  margin-top: 4px;
+  color: #0f172a;
 }
 
 .source-row-actions {
@@ -2910,6 +2947,7 @@ button.compact {
   .start-layout,
   .template-strip,
   .setup-layout,
+  .action-editor-row,
   .source-editor-row,
   .setup-two-column,
   .job-summary,
@@ -3059,6 +3097,7 @@ button.compact {
   .setup-layout,
   .setup-form,
   .setup-side,
+  .action-editor-row,
   .source-editor-row,
   .page-toolbar,
   .panel {
