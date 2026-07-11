@@ -466,6 +466,7 @@ export type NavItem =
   | "Ledger"
   | "Actions"
   | "Contacts"
+  | "Agreement"
   | "Pipeline"
   | "People"
   | "Companies"

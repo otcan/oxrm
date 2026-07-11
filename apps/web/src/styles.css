@@ -452,6 +452,110 @@ h2 {
   margin-top: 16px;
 }
 
+.agreement-page {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.agreement-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 0.42fr);
+  gap: 16px;
+  align-items: start;
+  padding: 18px;
+  background: #ffffff;
+  border: 1px solid #d8dee8;
+  border-radius: 8px;
+}
+
+.agreement-hero span,
+.agreement-panel li,
+.agreement-acknowledgements label,
+.agreement-signature span {
+  color: #475569;
+}
+
+.agreement-hero h2 {
+  margin: 6px 0 8px;
+}
+
+.agreement-hero p,
+.agreement-hero aside span {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.agreement-hero aside {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  background: #f8fafc;
+  border: 1px solid #d8dee8;
+  border-radius: 8px;
+}
+
+.agreement-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.agreement-panel {
+  padding: 16px;
+}
+
+.agreement-panel.high-risk {
+  border-color: #fbbf24;
+}
+
+.agreement-panel ul {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding-left: 18px;
+}
+
+.agreement-panel li {
+  line-height: 1.45;
+}
+
+.agreement-panel code {
+  white-space: normal;
+}
+
+.agreement-acknowledgements,
+.agreement-signature {
+  padding: 16px;
+}
+
+.ack-list,
+.signature-grid {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.ack-list label {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  line-height: 1.45;
+}
+
+.signature-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.signature-grid span {
+  min-height: 52px;
+  padding: 10px;
+  border: 1px dashed #94a3b8;
+  border-radius: 8px;
+  background: #fbfdff;
+}
+
 .action-overview {
   margin-bottom: 16px;
 }
@@ -2942,6 +3046,9 @@ button.compact {
   }
 
   .metrics,
+  .agreement-hero,
+  .agreement-grid,
+  .signature-grid,
   .start-hero,
   .start-template-switch,
   .start-layout,

@@ -38,6 +38,15 @@ Open the web app and go to:
 /setup/job-search
 ```
 
+Before connecting a real user's Gmail, LinkedIn, WhatsApp, or job-site accounts,
+review and collect acceptance for the
+[Career Automation Service Agreement and Consent](../legal/career-automation-service-agreement.md).
+The web app exposes the operational summary at:
+
+```text
+/agreement
+```
+
 ## What setup creates
 
 The setup flow writes normal XRM records:

@@ -86,6 +86,12 @@ Open:
 The setup creates normal XRM records for sources, fit scoring, CV editing,
 cover-letter drafting, follow-ups, timers, and the operator playbook.
 
+Before connecting real accounts for another person, review the
+[Career Automation Service Agreement and Consent](legal/career-automation-service-agreement.md)
+and open `/agreement` in the web app. That agreement covers account access,
+operator data visibility, AI mistakes, external-action risk, WhatsApp approvals,
+platform terms, and free-trial/payment terms.
+
 ## Connect an assistant
 
 Print the local MCP endpoint:
@@ -118,6 +124,7 @@ OXRM_INSTANCE=personal bash scripts/smoke-job-search-setup.sh
 
 - [Start job search with Codex](start-with-codex.md)
 - [Job search setup](onboarding/job-search-setup.md)
+- [Career automation agreement](legal/career-automation-service-agreement.md)
 - [Agent job search loop](agent-job-search-loop.md)
 - [XRM model](xrm-model.md)
 - [MCP](mcp.md)

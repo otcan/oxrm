@@ -6,6 +6,7 @@ import { allowedJobActions, type JobWorkflowActionKey, type JobWorkflowState, no
 import { AddApplicationModalComponent } from "./add-application-modal.component";
 import { AddJobModalComponent } from "./add-job-modal.component";
 import { AppShellComponent } from "./app-shell.component";
+import { CareerAgreementPageComponent } from "./career-agreement-page.component";
 import { CrmApiService } from "./crm-api.service";
 import { ConnectAiModalComponent } from "./connect-ai-modal.component";
 import { CvLibraryModalComponent } from "./cv-library-modal.component";
@@ -65,6 +66,7 @@ const JOB_NAV: NavDefinition[] = [
   { label: "Ledger", path: "/ledger" },
   { label: "Actions", path: "/actions" },
   { label: "Contacts", path: "/contacts" },
+  { label: "Agreement", path: "/agreement" },
   { label: "Setup", path: "/setup/job-search" }
 ];
 
@@ -84,6 +86,7 @@ const OUTREACH_NAV: NavDefinition[] = [
     AddApplicationModalComponent,
     AddJobModalComponent,
     AppShellComponent,
+    CareerAgreementPageComponent,
     ConnectAiModalComponent,
     CvLibraryModalComponent,
     DemoWelcomePageComponent,
@@ -224,18 +227,19 @@ export class AppComponent {
         activity: "Communication"
       },
       stages: ["Saved", "Preparing", "Applied", "Interviewing", "Not a fit", "Closed"],
-        routes: {
-          Today: "/today",
-          Setup: "/setup/job-search",
-          "Source Inbox": "/source-inbox",
-          Applications: "/applications",
-          Jobs: "/jobs",
-          "Fit Review": "/fit-review",
-          Packets: "/packets",
-          "CV Bank": "/cv-bank",
-          Ledger: "/ledger",
-          Actions: "/actions",
-          Contacts: "/contacts",
+      routes: {
+        Today: "/today",
+        Setup: "/setup/job-search",
+        "Source Inbox": "/source-inbox",
+        Applications: "/applications",
+        Jobs: "/jobs",
+        "Fit Review": "/fit-review",
+        Packets: "/packets",
+        "CV Bank": "/cv-bank",
+        Ledger: "/ledger",
+        Actions: "/actions",
+        Contacts: "/contacts",
+        Agreement: "/agreement",
         Settings: "/settings",
         Advanced: "/settings/advanced"
       }
@@ -1014,6 +1018,8 @@ export class AppComponent {
         return "Agent suggestions that still require review, approval, or local execution.";
       case "Contacts":
         return "Recruiters, hiring managers, and warm contacts linked to applications.";
+      case "Agreement":
+        return "Consent, data-access, AI-risk, external-action, platform-risk, and payment terms for career automation.";
       case "Pipeline":
         return "Move leads from new to prepared, contacted, engaged, or closed.";
       case "People":
@@ -2358,6 +2364,7 @@ export class AppComponent {
     if (path.startsWith("/ledger")) return "Ledger";
     if (path.startsWith("/actions") || path === "/records/action_suggestion" || path === "/records/approval_request" || path === "/records/action_run") return "Actions";
     if (path.startsWith("/contacts") || path === "/records/job_contact") return "Contacts";
+    if (path.startsWith("/agreement")) return "Agreement";
     if (path.startsWith("/settings/advanced") || path.startsWith("/views") || path.startsWith("/records") || path.startsWith("/timeline")) return "Advanced";
     if (path.startsWith("/settings")) return "Settings";
     return "Today";

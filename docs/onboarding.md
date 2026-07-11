@@ -61,6 +61,10 @@ Run the setup flow:
 
 Then open `/setup/job-search`.
 
+Before onboarding a live career-automation user, review and collect acceptance
+for the [Career Automation Service Agreement and Consent](legal/career-automation-service-agreement.md).
+The web app also exposes the same operational summary at `/agreement`.
+
 ## Outreach loop
 
 1. Add lead sources: LinkedIn/Sales Navigator exports, CSVs, warm intros, inbound mail, website forms, or manual research.
@@ -84,6 +88,7 @@ authorizes that external action.
 
 - [Start here](start-here.md)
 - [Job search setup](onboarding/job-search-setup.md)
+- [Career automation agreement](legal/career-automation-service-agreement.md)
 - [Outreach setup](onboarding/outreach-setup.md)
 - [XRM model](xrm-model.md)
 - [Agent job search loop](agent-job-search-loop.md)
